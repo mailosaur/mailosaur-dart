@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'package:http/http.dart' as http;
 import 'package:mailosaur/mailosaur.dart';
+import '../src/polling.dart';
 
 /// Operations for finding, retrieving, creating, forwarding, replying to, and
 /// deleting the email and SMS messages received by your Mailosaur inboxes (servers).
@@ -147,7 +148,7 @@ class Messages {
     }
 
     var pollCount = 0;
-    final stopwatch = Stopwatch()..start();
+    final start = pollClock.now();
     while (true) {
       final response = await client.post(url.replace(queryParameters: params), body: jsonEncode(criteria));
 
@@ -160,12 +161,10 @@ class Messages {
         return result;
       }
 
-      final delayHeader = response.headers['x-ms-delay'] ?? '1000';
-      final delayPattern = delayHeader.split(',').map((s) => int.tryParse(s.trim()) ?? 1000).toList();
-      final delay = pollCount < delayPattern.length ? delayPattern[pollCount] : delayPattern.last;
+      final delay = pollDelay(response.headers['x-ms-delay'], pollCount);
       pollCount++;
 
-      if (stopwatch.elapsedMilliseconds + delay > timeout) {
+      if (pollClock.now() - start + delay > timeout) {
         if (errorOnTimeout) {
           throw MailosaurError.withMessage(
             'No matching messages found in time. By default, only messages received in the last hour are checked (use receivedAfter to override this). The search criteria used for this query was [${jsonEncode(criteria)}] which timed out after ${timeout}ms',
@@ -175,7 +174,7 @@ class Messages {
         return MessageListResult();
       }
 
-      await Future.delayed(Duration(milliseconds: delay));
+      await pollClock.sleep(delay);
     }
   }
 

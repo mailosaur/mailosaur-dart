@@ -1,5 +1,6 @@
 import 'package:http/http.dart' as http;
 import 'package:mailosaur/mailosaur.dart';
+import '../src/polling.dart';
 
 /// Operations for downloading the raw content associated with a message — file
 /// attachments, the full EML source of an email, and rendered email previews.
@@ -52,7 +53,7 @@ class Files {
   Future<List<int>> getPreview(String id) async {
     final timeout = 120000; // 120 seconds
     var pollCount = 0;
-    final stopwatch = Stopwatch()..start();
+    final start = pollClock.now();
 
     while (true) {
       final url = Uri.parse('${baseUrl}api/files/screenshots/$id');
@@ -68,18 +69,10 @@ class Files {
         throw MailosaurError(response);
       }
 
-      // Get delay from headers
-      final delayHeader = streamedResponse.headers['x-ms-delay'] ?? '1000';
-      final delayPattern = delayHeader.split(',').map((s) => int.tryParse(s.trim()) ?? 1000).toList();
-      
-      final delay = pollCount >= delayPattern.length 
-          ? delayPattern[delayPattern.length - 1] 
-          : delayPattern[pollCount];
-
+      final delay = pollDelay(streamedResponse.headers['x-ms-delay'], pollCount);
       pollCount++;
 
-      // Stop if timeout will be exceeded
-      if (stopwatch.elapsedMilliseconds + delay > timeout) {
+      if (pollClock.now() - start + delay > timeout) {
         throw MailosaurError.withMessage(
           'An email preview was not generated in time. The email client may not be available, or the preview ID [$id] may be incorrect.',
           'preview_timeout'
@@ -89,7 +82,7 @@ class Files {
       // Consume the stream to free resources
       await streamedResponse.stream.drain();
       
-      await Future.delayed(Duration(milliseconds: delay));
+      await pollClock.sleep(delay);
     }
   }
 }
