@@ -129,7 +129,7 @@ void main() {
   });
 
   test('search reads the delay from the latest response', () async {
-    final result = await messages([empty('500'), empty('1500'), match('1500')]).search(server, criteria, timeout: 60000);
+    final result = await messages([empty('500'), empty('1500'), match()]).search(server, criteria, timeout: 60000);
     expect(clock.waits, [500, 1500]);
     expect(requests, 3);
     expect(result.items.single.id, 'match');
@@ -191,7 +191,7 @@ void main() {
   });
 
   test('preview reads the delay from the latest response', () async {
-    final bytes = await files([pending('500'), pending('1500'), ready('1500')]).getPreview('preview');
+    final bytes = await files([pending('500'), pending('1500'), ready()]).getPreview('preview');
     expect(clock.waits, [500, 1500]);
     expect(requests, 3);
     expect(bytes, previewBytes);
