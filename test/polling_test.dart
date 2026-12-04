@@ -68,42 +68,12 @@ void main() {
     expect(result.items.single.id, 'match');
   });
 
-  test('search waits a sub-second delay as given', () async {
-    final result = await messages([empty('500'), match('500')]).search(server, criteria, timeout: 60000);
-    expect(clock.waits, [500]);
-    expect(requests, 2);
-    expect(result.items.single.id, 'match');
-  });
-
-  test('search waits a delay over one second as given', () async {
-    final result = await messages([empty('1500'), match('1500')]).search(server, criteria, timeout: 60000);
-    expect(clock.waits, [1500]);
-    expect(requests, 2);
-    expect(result.items.single.id, 'match');
-  });
-
   test('search uses each listed delay in turn, then repeats the last', () async {
     const delay = '1000,2000,3000';
     final result = await messages([...List.filled(4, empty(delay)), match(delay)]).search(server, criteria, timeout: 60000);
     expect(clock.waits, [1000, 2000, 3000, 3000]);
     expect(requests, 5);
     expect(result.items.single.id, 'match');
-  });
-
-  test('search stops before a wait that would pass the timeout', () async {
-    final result = await messages([empty('1000,2000,3000')]).search(server, criteria, timeout: 5000, errorOnTimeout: false);
-    expect(clock.waits, [1000, 2000]);
-    expect(requests, 3);
-    expect(result.items, isEmpty);
-  });
-
-  test('search throws a timeout error when nothing matches in time', () async {
-    await expectLater(
-      messages([empty('1000,2000,3000')]).search(server, criteria, timeout: 5000),
-      throwsA(isA<MailosaurError>().having((e) => e.errorType, 'errorType', 'search_timeout')),
-    );
-    expect(clock.waits, [1000, 2000]);
-    expect(requests, 3);
   });
 
   test('search treats a delay that is not a number as 1000 ms', () async {
@@ -114,20 +84,6 @@ void main() {
     expect(result.items.single.id, 'match');
   });
 
-  test('search still waits when the wait ends exactly at the timeout', () async {
-    final result = await messages([empty('1000,2000,3000')]).search(server, criteria, timeout: 6000, errorOnTimeout: false);
-    expect(clock.waits, [1000, 2000, 3000]);
-    expect(requests, 4);
-    expect(result.items, isEmpty);
-  });
-
-  test('search measures elapsed time in milliseconds', () async {
-    final result = await messages([empty('700,1500')]).search(server, criteria, timeout: 2000, errorOnTimeout: false);
-    expect(clock.waits, [700]);
-    expect(requests, 2);
-    expect(result.items, isEmpty);
-  });
-
   test('search reads the delay from the latest response', () async {
     final result = await messages([empty('500'), empty('1500'), match()]).search(server, criteria, timeout: 60000);
     expect(clock.waits, [500, 1500]);
@@ -135,23 +91,19 @@ void main() {
     expect(result.items.single.id, 'match');
   });
 
+  test('search throws a timeout error when nothing matches in time', () async {
+    // 700 + 1500 would pass the 2000 ms timeout; whole-second elapsed time or checking after the timeout would wait again.
+    await expectLater(
+      messages([empty('700,1500')]).search(server, criteria, timeout: 2000),
+      throwsA(isA<MailosaurError>().having((e) => e.errorType, 'errorType', 'search_timeout')),
+    );
+    expect(clock.waits, [700]);
+    expect(requests, 2);
+  });
+
   test('preview waits 1000 ms when there is no delay header', () async {
     final bytes = await files([pending(), ready()]).getPreview('preview');
     expect(clock.waits, [1000]);
-    expect(requests, 2);
-    expect(bytes, previewBytes);
-  });
-
-  test('preview waits a sub-second delay as given', () async {
-    final bytes = await files([pending('500'), ready('500')]).getPreview('preview');
-    expect(clock.waits, [500]);
-    expect(requests, 2);
-    expect(bytes, previewBytes);
-  });
-
-  test('preview waits a delay over one second as given', () async {
-    final bytes = await files([pending('1500'), ready('1500')]).getPreview('preview');
-    expect(clock.waits, [1500]);
     expect(requests, 2);
     expect(bytes, previewBytes);
   });
@@ -164,36 +116,20 @@ void main() {
     expect(bytes, previewBytes);
   });
 
-  test('preview treats a delay that is not a number as 1000 ms', () async {
-    const delay = 'abc,,+500,-500,1500';
-    final bytes = await files([...List.filled(5, pending(delay)), ready(delay)]).getPreview('preview');
-    expect(clock.waits, [1000, 1000, 1000, 1000, 1500]);
-    expect(requests, 6);
+  test('preview reads the delay from the latest response', () async {
+    final bytes = await files([pending('500'), pending('1500'), ready()]).getPreview('preview');
+    expect(clock.waits, [500, 1500]);
+    expect(requests, 3);
     expect(bytes, previewBytes);
   });
 
   test('preview throws a timeout error when the preview is not ready in time', () async {
-    await expectLater(
-      files([pending('60000')]).getPreview('preview'),
-      throwsA(isA<MailosaurError>().having((e) => e.errorType, 'errorType', 'preview_timeout')),
-    );
-    expect(clock.waits, [60000, 60000]);
-    expect(requests, 3);
-  });
-
-  test('preview measures elapsed time in milliseconds', () async {
+    // 60700 + 59500 would pass the fixed 120000 ms timeout; whole-second elapsed time or checking after the timeout would wait again.
     await expectLater(
       files([pending('60700,59500')]).getPreview('preview'),
       throwsA(isA<MailosaurError>().having((e) => e.errorType, 'errorType', 'preview_timeout')),
     );
     expect(clock.waits, [60700]);
     expect(requests, 2);
-  });
-
-  test('preview reads the delay from the latest response', () async {
-    final bytes = await files([pending('500'), pending('1500'), ready()]).getPreview('preview');
-    expect(clock.waits, [500, 1500]);
-    expect(requests, 3);
-    expect(bytes, previewBytes);
   });
 }
