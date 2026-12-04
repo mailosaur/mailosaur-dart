@@ -164,7 +164,7 @@ class Messages {
       final delay = pollDelay(response.headers['x-ms-delay'], pollCount);
       pollCount++;
 
-      if ((pollClock.now() - start).inMilliseconds + delay > timeout) {
+      if (delay > timeout - (pollClock.now() - start).inMilliseconds) {
         if (errorOnTimeout) {
           throw MailosaurError.withMessage(
             'No matching messages found in time. By default, only messages received in the last hour are checked (use receivedAfter to override this). The search criteria used for this query was [${jsonEncode(criteria)}] which timed out after ${timeout}ms',
