@@ -146,6 +146,7 @@ class Messages {
       return MessageListResult.fromJson(jsonDecode(response.body));
     }
 
+    var pollCount = 0;
     final stopwatch = Stopwatch()..start();
     while (true) {
       final response = await client.post(url.replace(queryParameters: params), body: jsonEncode(criteria));
@@ -159,16 +160,19 @@ class Messages {
         return result;
       }
 
-      if (stopwatch.elapsedMilliseconds > timeout) {
+      final delayHeader = response.headers['x-ms-delay'] ?? '1000';
+      final delayPattern = delayHeader.split(',').map((s) => int.tryParse(s.trim()) ?? 1000).toList();
+      final delay = pollCount < delayPattern.length ? delayPattern[pollCount] : delayPattern.last;
+      pollCount++;
+
+      if (stopwatch.elapsedMilliseconds + delay > timeout) {
         if (errorOnTimeout) {
           throw MailosaurError(response);
         }
         return MessageListResult();
       }
 
-      final delay = response.headers['x-ms-delay'];
-      final delayDuration = delay != null ? int.tryParse(delay) ?? 1000 : 1000;
-      await Future.delayed(Duration(milliseconds: delayDuration));
+      await Future.delayed(Duration(milliseconds: delay));
     }
   }
 
