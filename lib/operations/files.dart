@@ -72,7 +72,7 @@ class Files {
       final delay = pollDelay(streamedResponse.headers['x-ms-delay'], pollCount);
       pollCount++;
 
-      if (pollClock.now() - start + delay > timeout) {
+      if ((pollClock.now() - start).inMilliseconds + delay > timeout) {
         throw MailosaurError.withMessage(
           'An email preview was not generated in time. The email client may not be available, or the preview ID [$id] may be incorrect.',
           'preview_timeout'
@@ -82,7 +82,7 @@ class Files {
       // Consume the stream to free resources
       await streamedResponse.stream.drain();
       
-      await pollClock.sleep(delay);
+      await pollClock.sleep(Duration(milliseconds: delay));
     }
   }
 }

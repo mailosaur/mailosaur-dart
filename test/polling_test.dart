@@ -10,15 +10,15 @@ import 'package:test/test.dart';
 
 class FakePollClock implements PollClock {
   final waits = <int>[];
-  var _now = 0;
+  var _now = Duration.zero;
 
   @override
-  int now() => _now;
+  Duration now() => _now;
 
   @override
-  Future<void> sleep(int milliseconds) async {
-    waits.add(milliseconds);
-    _now += milliseconds;
+  Future<void> sleep(Duration duration) async {
+    waits.add(duration.inMilliseconds);
+    _now += duration;
   }
 }
 
@@ -40,9 +40,11 @@ void main() {
   tearDown(() => pollClock = PollClock());
 
   MockClient fakeHttp(List<http.Response> responses) => MockClient((_) async {
-        final response = responses[min(requests, responses.length - 1)];
         requests++;
-        return response;
+        if (requests > 20) {
+          fail('Polling made more than 20 requests; the timeout check never stopped it');
+        }
+        return responses[min(requests, responses.length) - 1];
       });
 
   Map<String, String> delayHeader(String? delay) => delay == null ? {} : {'x-ms-delay': delay};
@@ -105,10 +107,10 @@ void main() {
   });
 
   test('search treats a delay that is not a number as 1000 ms', () async {
-    const delay = 'abc,,1500';
-    final result = await messages([...List.filled(3, empty(delay)), match(delay)]).search(server, criteria, timeout: 60000);
-    expect(clock.waits, [1000, 1000, 1500]);
-    expect(requests, 4);
+    const delay = 'abc,,+500,-500,1500';
+    final result = await messages([...List.filled(5, empty(delay)), match(delay)]).search(server, criteria, timeout: 60000);
+    expect(clock.waits, [1000, 1000, 1000, 1000, 1500]);
+    expect(requests, 6);
     expect(result.items.single.id, 'match');
   });
 
@@ -117,6 +119,20 @@ void main() {
     expect(clock.waits, [1000, 2000, 3000]);
     expect(requests, 4);
     expect(result.items, isEmpty);
+  });
+
+  test('search measures elapsed time in milliseconds', () async {
+    final result = await messages([empty('700,1500')]).search(server, criteria, timeout: 2000, errorOnTimeout: false);
+    expect(clock.waits, [700]);
+    expect(requests, 2);
+    expect(result.items, isEmpty);
+  });
+
+  test('search reads the delay from the latest response', () async {
+    final result = await messages([empty('500'), empty('1500'), match('1500')]).search(server, criteria, timeout: 60000);
+    expect(clock.waits, [500, 1500]);
+    expect(requests, 3);
+    expect(result.items.single.id, 'match');
   });
 
   test('preview waits 1000 ms when there is no delay header', () async {
@@ -149,10 +165,10 @@ void main() {
   });
 
   test('preview treats a delay that is not a number as 1000 ms', () async {
-    const delay = 'abc,,1500';
-    final bytes = await files([...List.filled(3, pending(delay)), ready(delay)]).getPreview('preview');
-    expect(clock.waits, [1000, 1000, 1500]);
-    expect(requests, 4);
+    const delay = 'abc,,+500,-500,1500';
+    final bytes = await files([...List.filled(5, pending(delay)), ready(delay)]).getPreview('preview');
+    expect(clock.waits, [1000, 1000, 1000, 1000, 1500]);
+    expect(requests, 6);
     expect(bytes, previewBytes);
   });
 
@@ -163,5 +179,21 @@ void main() {
     );
     expect(clock.waits, [60000, 60000]);
     expect(requests, 3);
+  });
+
+  test('preview measures elapsed time in milliseconds', () async {
+    await expectLater(
+      files([pending('60700,59500')]).getPreview('preview'),
+      throwsA(isA<MailosaurError>().having((e) => e.errorType, 'errorType', 'preview_timeout')),
+    );
+    expect(clock.waits, [60700]);
+    expect(requests, 2);
+  });
+
+  test('preview reads the delay from the latest response', () async {
+    final bytes = await files([pending('500'), pending('1500'), ready('1500')]).getPreview('preview');
+    expect(clock.waits, [500, 1500]);
+    expect(requests, 3);
+    expect(bytes, previewBytes);
   });
 }
