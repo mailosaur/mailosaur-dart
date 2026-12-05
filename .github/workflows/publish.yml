@@ -22,7 +22,8 @@ jobs:
         with:
           sdk: stable
       - name: Version
-        run: sed -i "s/^version: .*/version: $GITHUB_REF_NAME/" pubspec.yaml
+        run: |
+          sed -i "s/^version: .*/version: $GITHUB_REF_NAME/" pubspec.yaml
       - name: Install dependencies
         run: dart pub get
       - name: Publish to pub.dev
