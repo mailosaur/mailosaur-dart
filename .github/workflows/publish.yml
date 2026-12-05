@@ -1,0 +1,43 @@
+name: Publish
+
+on:
+  push:
+    tags: ['[0-9]+.[0-9]+.[0-9]+']
+
+permissions:
+  contents: read
+
+jobs:
+  publish:
+    runs-on: ${{ vars.LINUX }}
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - name: Checkout source code
+        uses: actions/checkout@v4
+      - name: Set up Dart
+        uses: dart-lang/setup-dart@v1
+        with:
+          sdk: stable
+      - name: Version
+        run: sed -i "s/^version: .*/version: $GITHUB_REF_NAME/" pubspec.yaml
+      - name: Install dependencies
+        run: dart pub get
+      - name: Publish to pub.dev
+        run: dart pub publish --force
+      # Checked out after publishing, so these files can't end up in the package
+      - name: Checkout custom actions
+        if: ${{ always() }}
+        uses: actions/checkout@v4
+        with:
+          repository: mailosaur/actions
+          token: ${{ secrets.CUSTOM_ACTIONS_TOKEN }}
+          path: .github/actions
+      - name: Send notifications
+        if: ${{ always() }}
+        uses: ./.github/actions/notify
+        with:
+          webhook-url: ${{ secrets.NOTIFICATION_URL }}
+          needs: ${{ toJson(needs) }}
