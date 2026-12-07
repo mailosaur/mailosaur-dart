@@ -24,7 +24,7 @@ void main() {
 
     test('Not Found', () async {
       try {
-        await client.servers.get("not_found");
+        await client.servers.get("notfound");
         fail('Expected an exception to be thrown');
       } catch (e) {
         expect(e, isA<MailosaurError>());
